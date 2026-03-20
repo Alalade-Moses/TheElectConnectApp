@@ -1,0 +1,151 @@
+const express = require('express');
+const router = express.Router();
+const Chat = require('../models/Chat');
+const Message = require('../models/Message');
+const { protect } = require('../middleware/auth');
+
+// ─── GET /api/messages/:chatId — paginated history ──────────────────────────
+router.get('/:chatId', protect, async (req, res, next) => {
+  try {
+    const chat = await Chat.findOne({ _id: req.params.chatId, participants: req.user._id });
+    if (!chat) return res.status(404).json({ success: false, message: 'Chat not found.' });
+
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 50;
+    const skip = (page - 1) * limit;
+
+    const messages = await Message.find({
+      chat: req.params.chatId,
+      isDeleted: false,
+      deletedFor: { $ne: req.user._id },
+    })
+      .populate('sender', 'id name avatar avatarColor')
+      .populate('replyTo', 'id content sender type')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit);
+
+    const total = await Message.countDocuments({
+      chat: req.params.chatId,
+      isDeleted: false,
+      deletedFor: { $ne: req.user._id },
+    });
+
+    res.json({
+      success: true,
+      messages: messages.reverse(),
+      pagination: { page, limit, total, pages: Math.ceil(total / limit) },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─── POST /api/messages/:chatId — send message ──────────────────────────────
+router.post('/:chatId', protect, async (req, res, next) => {
+  try {
+    const chat = await Chat.findOne({ _id: req.params.chatId, participants: req.user._id });
+    if (!chat) return res.status(404).json({ success: false, message: 'Chat not found.' });
+
+    const { content, type, replyTo } = req.body;
+    if (!content || !content.trim()) {
+      return res.status(422).json({ success: false, message: 'Message content is required.' });
+    }
+
+    const message = await Message.create({
+      chat: chat._id,
+      sender: req.user._id,
+      content: content.trim(),
+      type: type || 'text',
+      replyTo: replyTo || null,
+      deliveredTo: [req.user._id],
+    });
+
+    // Update chat last message + activity
+    chat.lastMessage = message._id;
+    chat.lastActivity = new Date();
+    await chat.save();
+
+    const populated = await message.populate('sender', 'id name avatar avatarColor');
+    res.status(201).json({ success: true, message: populated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─── PUT /api/messages/:chatId/read — mark all as read ──────────────────────
+router.put('/:chatId/read', protect, async (req, res, next) => {
+  try {
+    await Message.updateMany(
+      {
+        chat: req.params.chatId,
+        'readBy.user': { $ne: req.user._id },
+        sender: { $ne: req.user._id },
+        isDeleted: false,
+      },
+      { $addToSet: { readBy: { user: req.user._id, readAt: new Date() } } }
+    );
+    res.json({ success: true, message: 'Messages marked as read.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─── DELETE /api/messages/:msgId — delete message (soft) ────────────────────
+router.delete('/:msgId', protect, async (req, res, next) => {
+  try {
+    const message = await Message.findById(req.params.msgId);
+    if (!message) return res.status(404).json({ success: false, message: 'Message not found.' });
+
+    const isOwner = message.sender.toString() === req.user._id.toString();
+    const { deleteFor } = req.body; // 'me' or 'everyone'
+
+    if (deleteFor === 'everyone' && isOwner) {
+      message.isDeleted = true;
+      message.deletedAt = new Date();
+      message.content = 'This message was deleted';
+    } else {
+      if (!message.deletedFor.includes(req.user._id)) {
+        message.deletedFor.push(req.user._id);
+      }
+    }
+
+    await message.save();
+    res.json({ success: true, message: 'Message deleted.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─── PUT /api/messages/:msgId/edit — edit message ───────────────────────────
+router.put('/:msgId/edit', protect, async (req, res, next) => {
+  try {
+    const { content } = req.body;
+    if (!content?.trim()) return res.status(422).json({ success: false, message: 'Content required.' });
+
+    const message = await Message.findOne({
+      _id: req.params.msgId,
+      sender: req.user._id,
+      isDeleted: false,
+    });
+    if (!message) return res.status(404).json({ success: false, message: 'Message not found.' });
+
+    // Only allow editing within 15 minutes
+    const elapsed = Date.now() - message.createdAt.getTime();
+    if (elapsed > 15 * 60 * 1000) {
+      return res.status(403).json({ success: false, message: 'Cannot edit messages older than 15 minutes.' });
+    }
+
+    message.content = content.trim();
+    message.isEdited = true;
+    message.editedAt = new Date();
+    await message.save();
+
+    const populated = await message.populate('sender', 'id name avatar avatarColor');
+    res.json({ success: true, message: populated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;
