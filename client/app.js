@@ -561,7 +561,26 @@ document.getElementById('installDismiss').addEventListener('click',()=>document.
 
 // ── Service Worker ────────────────────────────────────────────────────────────
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', ()=>{ navigator.serviceWorker.register('/sw.js').catch(()=>{}); });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const newWorker = reg.installing;
+        newWorker.addEventListener('statechange', () => {
+          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            // New content is available and waiting.
+          }
+        });
+      });
+    }).catch(()=>{});
+
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+      refreshing = true;
+      console.log('New Service Worker activated, reloading page silently...');
+      window.location.reload();
+    });
+  });
 }
 
 // ── Event Listeners ───────────────────────────────────────────────────────────
