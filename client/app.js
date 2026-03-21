@@ -53,11 +53,13 @@ const playSound = (type) => {
 };
 
 const updateAppBadge = () => {
-  const totalUnread = chats.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
-  if (navigator.setAppBadge) {
-    if (totalUnread > 0) navigator.setAppBadge(totalUnread).catch(()=>{});
-    else navigator.clearAppBadge().catch(()=>{});
-  }
+  try {
+    const totalUnread = chats.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+    if ('setAppBadge' in navigator) {
+      if (totalUnread > 0) navigator.setAppBadge(totalUnread).catch(()=>{});
+      else navigator.clearAppBadge().catch(()=>{});
+    }
+  } catch(e) { console.error(e); }
 };
 
 // ── Toast ─────────────────────────────────────────────────────────────────────
@@ -228,44 +230,57 @@ function renderStatusList() {
 
 // ── Open Chat ─────────────────────────────────────────────────────────────────
 async function openChat(chatId) {
-  currentChatId = chatId;
-  currentChat   = chats.find(c=>c._id===chatId) || null;
-  if (!currentChat) return;
+  try {
+    currentChatId = chatId;
+    currentChat   = chats.find(c=>c._id===chatId) || null;
+    if (!currentChat) return;
 
-  if (window.innerWidth <= 900) document.getElementById('sidebar').classList.add('hidden');
+    if (window.innerWidth <= 900) {
+      document.getElementById('sidebar').classList.add('mobile-slide-out');
+    }
 
-  const contact = getChatContact(currentChat);
+    const contact = getChatContact(currentChat);
 
-  // Header
-  const av = document.getElementById('chatHeaderAvatar');
-  av.innerHTML='';
-  const avEl = createAvatar(contact,'md'); av.appendChild(avEl);
-  if (contact?.online && !currentChat.isGroup) {
-    const dot = document.createElement('div'); dot.className='online-dot'; av.appendChild(dot);
+    // Header
+    const av = document.getElementById('chatHeaderAvatar');
+    if (av) {
+      av.innerHTML='';
+      const avEl = createAvatar(contact,'md'); av.appendChild(avEl);
+      if (contact?.online && !currentChat.isGroup) {
+        const dot = document.createElement('div'); dot.className='online-dot'; av.appendChild(dot);
+      }
+    }
+    document.getElementById('chatHeaderName').textContent = contact?.name || 'Chat';
+    document.getElementById('chatHeaderStatus').textContent = currentChat.isGroup
+      ? `${currentChat.participants?.length||0} members`
+      : (contact?.online ? 'online' : contact?.lastSeen ? `last seen ${fmtTime(contact.lastSeen)}` : 'offline');
+    document.getElementById('chatHeaderStatus').className = `chat-header-status${contact?.online&&!currentChat.isGroup?' online':''}`;
+
+    // Show chat window
+    document.getElementById('welcomeScreen').classList.add('hidden');
+    const cw = document.getElementById('chatWindow');
+    cw.classList.remove('hidden'); cw.style.display='flex';
+    document.getElementById('backBtn').style.display = window.innerWidth<=900 ?'flex':'none';
+
+    // Active state
+    document.querySelectorAll('.chat-item').forEach(el=>el.classList.toggle('active',el.dataset.id===chatId));
+
+    // Load messages
+    const chatIdx = chats.findIndex(c => c._id === chatId);
+    if (chatIdx !== -1) { 
+      chats[chatIdx].unreadCount = 0; 
+      updateAppBadge(); 
+      if (document.getElementById('chatList')) renderChatList(document.getElementById('searchInput')?.value || ''); 
+    }
+    
+    await loadMessages(chatId);
+    SocketClient.markRead(chatId);
+    SocketClient.joinChat(chatId);
+    setTimeout(() => { document.getElementById('messageInput')?.focus(); }, 100);
+  } catch (err) {
+    console.error(err);
+    showToast('UI Error: ' + err.message);
   }
-  document.getElementById('chatHeaderName').textContent = contact?.name || 'Chat';
-  document.getElementById('chatHeaderStatus').textContent = currentChat.isGroup
-    ? `${currentChat.participants?.length||0} members`
-    : (contact?.online ? 'online' : contact?.lastSeen ? `last seen ${fmtTime(contact.lastSeen)}` : 'offline');
-  document.getElementById('chatHeaderStatus').className = `chat-header-status${contact?.online&&!currentChat.isGroup?' online':''}`;
-
-  // Show chat window
-  document.getElementById('welcomeScreen').classList.add('hidden');
-  const cw = document.getElementById('chatWindow');
-  cw.classList.remove('hidden'); cw.style.display='flex';
-  document.getElementById('backBtn').style.display = window.innerWidth<=900 ?'flex':'none';
-
-  // Active state
-  document.querySelectorAll('.chat-item').forEach(el=>el.classList.toggle('active',el.dataset.id===chatId));
-
-  // Load messages
-  const chatIdx = chats.findIndex(c => c._id === chatId);
-  if (chatIdx !== -1) { chats[chatIdx].unreadCount = 0; updateAppBadge(); renderChatList(document.getElementById('searchInput').value); }
-  
-  await loadMessages(chatId);
-  SocketClient.markRead(chatId);
-  SocketClient.joinChat(chatId);
-  document.getElementById('messageInput').focus();
 }
 
 // ── Load Messages ─────────────────────────────────────────────────────────────
@@ -893,7 +908,7 @@ document.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click', ()=
 document.getElementById('chatMenuBtn').addEventListener('click', e=>{ e.stopPropagation(); document.getElementById('chatMenu').classList.toggle('open'); });
 document.addEventListener('click', e=>{ if(!e.target.closest('.dropdown'))closeAllDropdowns(); if(!e.target.closest('#emojiBtn')&&!e.target.closest('#emojiPicker'))document.getElementById('emojiPicker')?.classList.remove('open'); if(!e.target.closest('#contextMenu'))document.getElementById('contextMenu')?.classList.remove('open'); });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape'){closeAllDropdowns();closeAllModals();closeInfoPanel();document.getElementById('emojiPicker')?.classList.remove('open');} });
-window.addEventListener('resize',()=>{ const m=window.innerWidth<=768; const b=document.getElementById('backBtn'); if(b) b.style.display=m&&currentChatId?'flex':'none'; });
+window.addEventListener('resize',()=>{ const m=window.innerWidth<=900; const b=document.getElementById('backBtn'); if(b) b.style.display=m&&currentChatId?'flex':'none'; });
 
 // ── App Init ──────────────────────────────────────────────────────────────────
 async function init() {
