@@ -861,12 +861,14 @@ document.getElementById('groupCreateBtn').addEventListener('click', async () => 
 });
 
 document.getElementById('notifBtn').addEventListener('click', ()=>{ closeAllDropdowns(); Notification.requestPermission().then(p=>showToast(p==='granted'?'Notifications enabled 🔔':'Notifications blocked')); });
+document.getElementById('mainRefreshBtn').addEventListener('click', ()=>{ window.location.reload(true); });
 document.getElementById('logoutBtn').addEventListener('click', ()=>{ closeAllDropdowns(); logout(); });
 document.getElementById('chatHeaderInfo').addEventListener('click', openInfoPanel);
 document.getElementById('chatHeaderAvatar').addEventListener('click', openInfoPanel);
 document.getElementById('closeInfoBtn').addEventListener('click', closeInfoPanel);
 document.getElementById('viewContactBtn').addEventListener('click', ()=>{ closeAllDropdowns(); openInfoPanel(); });
 document.getElementById('clearChatBtn').addEventListener('click', ()=>{ closeAllDropdowns(); if(currentChatId){ messages[currentChatId]=[]; renderMessages(currentChatId); } });
+document.getElementById('refreshAppBtn').addEventListener('click', ()=>{ window.location.reload(true); });
 document.getElementById('blockBtn').addEventListener('click', ()=>{ closeAllDropdowns(); showToast('Contact blocked'); });
 document.getElementById('videoCallBtn').addEventListener('click', ()=>{
   if (!currentChatId || !currentChat) return;
