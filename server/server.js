@@ -129,9 +129,8 @@ app.use('/api/status', require('./routes/status'));
 
 // ─── Static file serving ─────────────────────────────────────────────────────
 const clientDir = path.join(__dirname, '..', 'client');
-// Performance: Cache static assets aggressively in browser
-app.use(express.static(clientDir, { maxAge: '1d' }));
-app.use('/uploads', express.static(path.join(clientDir, 'uploads'), { maxAge: '7d' }));
+app.use(express.static(clientDir));
+app.use('/uploads', express.static(path.join(clientDir, 'uploads')));
 
 // SPA fallback – auth.html for auth routes, index.html for app
 app.get('/auth*', (req, res) => res.sendFile(path.join(clientDir, 'auth.html')));
