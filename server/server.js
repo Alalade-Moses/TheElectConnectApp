@@ -158,25 +158,29 @@ io.use(async (socket, next) => {
 });
 
 io.on('connection', async (socket) => {
-  const userId = socket.user._id.toString();
-  if (process.env.NODE_ENV === 'development') console.log(`🟢 [Socket] Connected: ${socket.user.name} (${socket.id})`);
+  try {
+    const userId = socket.user._id.toString();
+    if (process.env.NODE_ENV === 'development') console.log(`🟢 [Socket] Connected: ${socket.user.name} (${socket.id})`);
 
-  // Track online
-  if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
-  onlineUsers.get(userId).add(socket.id);
+    // Track online
+    if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
+    onlineUsers.get(userId).add(socket.id);
 
-  // Update DB
-  await User.findByIdAndUpdate(userId, { online: true, lastSeen: new Date() });
+    // Update DB
+    await User.findByIdAndUpdate(userId, { online: true, lastSeen: new Date() });
 
-  // Join all the user's chat rooms
-  const chats = await Chat.find({ participants: userId, isActive: true }).select('_id');
-  chats.forEach((c) => socket.join(c._id.toString()));
+    // Join all the user's chat rooms
+    const chats = await Chat.find({ participants: userId, isActive: true }).select('_id');
+    chats.forEach((c) => socket.join(c._id.toString()));
 
-  // Broadcast online status to all rooms
-  socket.broadcast.emit('user_online', { userId, online: true });
+    // Broadcast online status to all rooms
+    socket.broadcast.emit('user_online', { userId, online: true });
 
-  // ── Emit join event ──────────────────────────────────────────────────────
-  socket.emit('connected', { userId, message: 'Connected to TheElect Connect' });
+    // ── Emit join event ──────────────────────────────────────────────────────
+    socket.emit('connected', { userId, message: 'Connected to TheElect Connect' });
+  } catch (err) {
+    console.error('[Socket] Connection setup error:', err.message);
+  }
 
   // ── typing ────────────────────────────────────────────────────────────────
   socket.on('typing', ({ chatId }) => {
@@ -279,16 +283,20 @@ io.on('connection', async (socket) => {
 
   // ── disconnect ────────────────────────────────────────────────────────────
   socket.on('disconnect', async () => {
-    if (process.env.NODE_ENV === 'development') console.log(`🔴 [Socket] Disconnected: ${socket.user.name} (${socket.id})`);
-    const sockets = onlineUsers.get(userId);
-    if (sockets) {
-      sockets.delete(socket.id);
-      if (sockets.size === 0) {
-        onlineUsers.delete(userId);
-        const lastSeen = new Date();
-        await User.findByIdAndUpdate(userId, { online: false, lastSeen });
-        socket.broadcast.emit('user_online', { userId, online: false, lastSeen });
+    try {
+      if (process.env.NODE_ENV === 'development') console.log(`🔴 [Socket] Disconnected: ${socket.user.name} (${socket.id})`);
+      const sockets = onlineUsers.get(userId);
+      if (sockets) {
+        sockets.delete(socket.id);
+        if (sockets.size === 0) {
+          onlineUsers.delete(userId);
+          const lastSeen = new Date();
+          await User.findByIdAndUpdate(userId, { online: false, lastSeen });
+          socket.broadcast.emit('user_online', { userId, online: false, lastSeen });
+        }
       }
+    } catch (err) {
+      console.error('[Socket] Disconnect error:', err.message);
     }
   });
 });

@@ -24,6 +24,42 @@ let userSearchTimeout = null;
 let isInfoOpen     = false;
 let deferredInstall = null;
 
+// ── App Badging & Sounds ─────────────────────────────────────────────────────
+const playSound = (type) => {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain); gain.connect(ctx.destination);
+    
+    if (type === 'send') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(400, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(600, ctx.currentTime + 0.1);
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.2, ctx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+      osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 0.1);
+    } else if (type === 'receive') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(500, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(800, ctx.currentTime + 0.15);
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.3, ctx.currentTime + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.2);
+      osc.start(ctx.currentTime); osc.stop(ctx.currentTime + 0.2);
+    }
+  } catch(e) {}
+};
+
+const updateAppBadge = () => {
+  const totalUnread = chats.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
+  if (navigator.setAppBadge) {
+    if (totalUnread > 0) navigator.setAppBadge(totalUnread).catch(()=>{});
+    else navigator.clearAppBadge().catch(()=>{});
+  }
+};
+
 // ── Toast ─────────────────────────────────────────────────────────────────────
 function showToast(msg, dur = 3500) {
   const c = document.getElementById('toastContainer');
@@ -160,12 +196,18 @@ function renderChatList(filter='') {
       const dot = document.createElement('div'); dot.className='online-dot'; avatarWrap.appendChild(dot);
     }
 
+    const unreadCount = chat.unreadCount || 0;
+    const unreadBadge = unreadCount > 0 ? `<div style="background:var(--primary);color:var(--bg);font-size:11px;font-weight:700;padding:2px 6px;border-radius:10px;margin-left:8px;">${unreadCount}</div>` : '';
+
     const preview = lastMsg ? esc(lastMsg.content||'').slice(0,60) : 'Tap to start chatting';
     item.innerHTML = `
       <div class="chat-item-info">
         <div class="chat-item-top">
           <span class="chat-item-name">${esc(contact?.name||'Chat')}</span>
-          <span class="chat-item-time">${lastMsg?fmtTime(lastMsg.createdAt||lastMsg.time):''}</span>
+          <div style="display:flex;align-items:center;">
+             <span class="chat-item-time">${lastMsg?fmtTime(lastMsg.createdAt||lastMsg.time):''}</span>
+             ${unreadBadge}
+          </div>
         </div>
         <div class="chat-item-bottom">
           <div class="chat-item-preview">${myMsg?readStatus(lastMsg):''}${preview}</div>
@@ -190,7 +232,7 @@ async function openChat(chatId) {
   currentChat   = chats.find(c=>c._id===chatId) || null;
   if (!currentChat) return;
 
-  if (window.innerWidth <= 768) document.getElementById('sidebar').classList.add('hidden');
+  if (window.innerWidth <= 900) document.getElementById('sidebar').classList.add('hidden');
 
   const contact = getChatContact(currentChat);
 
@@ -211,12 +253,15 @@ async function openChat(chatId) {
   document.getElementById('welcomeScreen').classList.add('hidden');
   const cw = document.getElementById('chatWindow');
   cw.classList.remove('hidden'); cw.style.display='flex';
-  document.getElementById('backBtn').style.display = window.innerWidth<=768 ?'flex':'none';
+  document.getElementById('backBtn').style.display = window.innerWidth<=900 ?'flex':'none';
 
   // Active state
   document.querySelectorAll('.chat-item').forEach(el=>el.classList.toggle('active',el.dataset.id===chatId));
 
   // Load messages
+  const chatIdx = chats.findIndex(c => c._id === chatId);
+  if (chatIdx !== -1) { chats[chatIdx].unreadCount = 0; updateAppBadge(); renderChatList(document.getElementById('searchInput').value); }
+  
   await loadMessages(chatId);
   SocketClient.markRead(chatId);
   SocketClient.joinChat(chatId);
@@ -330,6 +375,7 @@ async function sendMessage() {
     const res = await API.sendMessage(currentChatId, {content:text});
     const data = await res.json();
     if (data.success) {
+      playSound('send');
       // Replace temp message
       const idx = messages[currentChatId].findIndex(m=>m._id===tempMsg._id);
       if (idx !== -1) messages[currentChatId][idx] = { ...data.message, status:'delivered' };
@@ -352,11 +398,21 @@ window.onNewMessage = (data) => {
   if (!messages[chatId]) messages[chatId]=[];
   // Avoid duplicates
   if (!messages[chatId].find(m=>m._id===message._id)) messages[chatId].push(message);
-  if (chatId===currentChatId) { renderMessages(chatId); scrollBottom(true); SocketClient.markRead(chatId); }
+  if (chatId===currentChatId) { 
+    renderMessages(chatId); scrollBottom(true); SocketClient.markRead(chatId); 
+    // Play receive sound only if it's from someone else
+    if (message.sender._id !== currentUser.id && message.sender._id !== currentUser._id) playSound('receive');
+  } else {
+    // Play receive sound and increment badge
+    playSound('receive');
+  }
+
   const ci = chats.findIndex(c=>c._id===chatId);
   if (ci!==-1) { 
     chats[ci].lastMessage=message; 
     chats[ci].lastActivity=new Date(); 
+    if (chatId !== currentChatId) chats[ci].unreadCount = (chats[ci].unreadCount || 0) + 1;
+    updateAppBadge();
     renderChatList(document.getElementById('searchInput').value);
   } else {
     // Completely new chat we haven't cached yet. Fetch full object from API!
@@ -610,7 +666,8 @@ async function startRecording() {
         try {
           const res = await API.uploadVoiceNote(currentChatId, fd);
           const data = await res.json();
-          if (!data.success) showToast(data.message || 'Failed to send voice note');
+          if (data.success) playSound('send');
+          else showToast(data.message || 'Failed to send voice note');
         } catch (err) {
           showToast('Error uploading voice note');
         }
@@ -662,7 +719,8 @@ if (!fileInput) {
     try {
       const res = await API.uploadFile(currentChatId, fd);
       const data = await res.json();
-      if (!data.success) showToast(data.message || 'Upload failed');
+      if (data.success) { playSound('send'); showToast('File sent!'); }
+      else { showToast(data.message || 'Upload failed'); }
     } catch {
       showToast('Network error uploading file');
     }

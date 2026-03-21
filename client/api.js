@@ -52,7 +52,7 @@ async function apiFetch(endpoint, options = {}) {
       if (!isRefreshing) {
         isRefreshing = true;
         try {
-          const refreshed = await refreshAccessToken();
+          const refreshed = await API.refreshToken();
           if (refreshed) {
             headers['Authorization'] = `Bearer ${Auth.getAccessToken()}`;
             res = await fetch(url, { ...options, headers });

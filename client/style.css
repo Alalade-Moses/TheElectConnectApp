@@ -364,7 +364,7 @@ body {
 * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 
 /* Responsive */
-@media (max-width: 768px) {
+@media (max-width: 900px) {
   :root { --sidebar-w: 100vw; }
   #sidebar { width: 100vw; position: absolute; left: 0; top: 0; height: 100%; z-index: 20; transition: transform .3s ease; }
   #sidebar.hidden { transform: translateX(-100%); }
