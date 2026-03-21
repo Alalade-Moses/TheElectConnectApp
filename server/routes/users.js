@@ -110,7 +110,6 @@ router.get('/search', protect, async (req, res, next) => {
         { name: { $regex: q, $options: 'i' } },
         { email: { $regex: q, $options: 'i' } },
       ],
-      _id: { $ne: req.user._id },
       isActive: true,
       emailVerified: true,
     })

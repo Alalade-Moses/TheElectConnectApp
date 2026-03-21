@@ -1,6 +1,14 @@
 // ─── TheElect Connect – Main App ─────────────────────────────────────────────
 'use strict';
 
+// Suppress console logs in production
+if (window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+  console.log = () => {};
+  console.info = () => {};
+  console.warn = () => {};
+  console.error = () => {};
+}
+
 // ── Auth Guard ────────────────────────────────────────────────────────────────
 if (!Auth.isLoggedIn()) { Auth.redirectToAuth(); }
 
@@ -318,9 +326,7 @@ async function sendMessage() {
   scrollBottom(true);
 
   try {
-    // Send via socket for instant delivery to others
-    SocketClient.sendMessage(currentChatId, text);
-    // Also persist via REST
+    // Persist via REST (which will instantly broadcast to the socket room)
     const res = await API.sendMessage(currentChatId, {content:text});
     const data = await res.json();
     if (data.success) {
@@ -348,8 +354,14 @@ window.onNewMessage = (data) => {
   if (!messages[chatId].find(m=>m._id===message._id)) messages[chatId].push(message);
   if (chatId===currentChatId) { renderMessages(chatId); scrollBottom(true); SocketClient.markRead(chatId); }
   const ci = chats.findIndex(c=>c._id===chatId);
-  if (ci!==-1) { chats[ci].lastMessage=message; chats[ci].lastActivity=new Date(); }
-  renderChatList(document.getElementById('searchInput').value);
+  if (ci!==-1) { 
+    chats[ci].lastMessage=message; 
+    chats[ci].lastActivity=new Date(); 
+    renderChatList(document.getElementById('searchInput').value);
+  } else {
+    // Completely new chat we haven't cached yet. Fetch full object from API!
+    loadChats();
+  }
   // Notification
   if (chatId!==currentChatId && Notification.permission==='granted') {
     new Notification(`TheElect Connect – ${message.sender?.name||'Someone'}`, {

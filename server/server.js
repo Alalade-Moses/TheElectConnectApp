@@ -160,7 +160,7 @@ io.use(async (socket, next) => {
 
 io.on('connection', async (socket) => {
   const userId = socket.user._id.toString();
-  console.log(`🟢 [Socket] Connected: ${socket.user.name} (${socket.id})`);
+  if (process.env.NODE_ENV === 'development') console.log(`🟢 [Socket] Connected: ${socket.user.name} (${socket.id})`);
 
   // Track online
   if (!onlineUsers.has(userId)) onlineUsers.set(userId, new Set());
@@ -178,94 +178,6 @@ io.on('connection', async (socket) => {
 
   // ── Emit join event ──────────────────────────────────────────────────────
   socket.emit('connected', { userId, message: 'Connected to TheElect Connect' });
-
-  // ── send_message ─────────────────────────────────────────────────────────
-  socket.on('send_message', async (data) => {
-    try {
-      const { chatId, content, type = 'text', replyTo } = data;
-      if (!chatId || !content?.trim()) return;
-
-      const chat = await Chat.findOne({ _id: chatId, participants: userId });
-      if (!chat) return;
-
-      const message = await Message.create({
-        chat: chatId,
-        sender: userId,
-        content: content.trim(),
-        type,
-        replyTo: replyTo || null,
-        deliveredTo: [userId],
-      });
-
-      chat.lastMessage = message._id;
-      chat.lastActivity = new Date();
-      await chat.save();
-
-      const populated = await message.populate('sender', 'id name avatar avatarColor');
-
-      // Broadcast to chat room
-      io.to(chatId).emit('new_message', { chatId, message: populated });
-
-      // AI Bot Integration
-      const participantIds = chat.participants.map(String).filter((id) => id !== userId);
-      if (
-        chat.participants.length === 2 && 
-        aiBotUser && 
-        participantIds.includes(String(aiBotUser._id)) &&
-        process.env.GEMINI_API_KEY
-      ) {
-        setTimeout(async () => {
-          try {
-            io.to(chatId).emit('user_typing', { chatId, userId: aiBotUser._id.toString(), userName: aiBotUser.name });
-            
-            const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-            const prompt = `You are TheElect AI, an intelligent, helpful, and highly knowledgeable assistant built into TheElect Connect messaging app. Answer the user's questions on absolutely any topic (science, coding, advice, trivia, etc.) accurately and concisely. Be friendly and conversational. User message: ${content.trim()}`;
-            const aiResponse = await ai.models.generateContent({
-                model: 'gemini-2.5-flash',
-                contents: prompt,
-            });
-            const aiText = aiResponse.text || "I'm not sure how to respond to that.";
-
-            const aiMessage = await Message.create({
-                chat: chatId,
-                sender: aiBotUser._id,
-                content: aiText,
-                type: 'text',
-                deliveredTo: [aiBotUser._id.toString(), userId]
-            });
-            
-            chat.lastMessage = aiMessage._id;
-            chat.lastActivity = new Date();
-            await chat.save();
-            
-            const populatedAiMsg = await aiMessage.populate('sender', 'id name avatar avatarColor');
-            
-            io.to(chatId).emit('user_stop_typing', { chatId, userId: aiBotUser._id.toString() });
-            io.to(chatId).emit('new_message', { chatId, message: populatedAiMsg });
-            
-          } catch (err) {
-            console.error('Gemini API Error:', err.message);
-            io.to(chatId).emit('user_stop_typing', { chatId, userId: aiBotUser._id.toString() });
-          }
-        }, 500);
-      }
-
-      // Mark delivered for online participants
-      const deliveredTo = [userId];
-      participantIds.forEach((pid) => {
-        if (onlineUsers.has(pid) && onlineUsers.get(pid).size > 0) {
-          deliveredTo.push(pid);
-        }
-      });
-      if (deliveredTo.length > 1) {
-        await Message.findByIdAndUpdate(message._id, { deliveredTo });
-        io.to(chatId).emit('message_delivered', { chatId, messageId: message._id, deliveredTo });
-      }
-    } catch (err) {
-      socket.emit('error', { message: 'Failed to send message.' });
-      console.error('[Socket] send_message error:', err.message);
-    }
-  });
 
   // ── typing ────────────────────────────────────────────────────────────────
   socket.on('typing', ({ chatId }) => {
@@ -368,7 +280,7 @@ io.on('connection', async (socket) => {
 
   // ── disconnect ────────────────────────────────────────────────────────────
   socket.on('disconnect', async () => {
-    console.log(`🔴 [Socket] Disconnected: ${socket.user.name} (${socket.id})`);
+    if (process.env.NODE_ENV === 'development') console.log(`🔴 [Socket] Disconnected: ${socket.user.name} (${socket.id})`);
     const sockets = onlineUsers.get(userId);
     if (sockets) {
       sockets.delete(socket.id);

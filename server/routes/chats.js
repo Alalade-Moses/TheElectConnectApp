@@ -27,9 +27,6 @@ router.post('/', protect, async (req, res, next) => {
   try {
     const { userId } = req.body;
     if (!userId) return res.status(422).json({ success: false, message: 'userId is required.' });
-    if (userId === req.user._id.toString()) {
-      return res.status(422).json({ success: false, message: 'Cannot chat with yourself.' });
-    }
 
     const targetUser = await User.findById(userId);
     if (!targetUser) return res.status(404).json({ success: false, message: 'User not found.' });

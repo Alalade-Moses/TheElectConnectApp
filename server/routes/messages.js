@@ -2,6 +2,8 @@ const express = require('express');
 const router = express.Router();
 const Chat = require('../models/Chat');
 const Message = require('../models/Message');
+const User = require('../models/User');
+const { GoogleGenAI } = require('@google/genai');
 const { protect } = require('../middleware/auth');
 const multer = require('multer');
 const path = require('path');
@@ -90,7 +92,59 @@ router.post('/:chatId', protect, async (req, res, next) => {
     await chat.save();
 
     const populated = await message.populate('sender', 'id name avatar avatarColor');
+    
+    // Broadcast instantly to active socket participants
+    const io = req.app.get('io');
+    if (io) io.to(chat._id.toString()).emit('new_message', { chatId: chat._id.toString(), message: populated });
+
     res.status(201).json({ success: true, message: populated });
+
+    // AI Bot Integration
+    const participantIds = chat.participants.map(String).filter((id) => id !== req.user._id.toString());
+    if (
+      chat.participants.length === 2 && 
+      process.env.GEMINI_API_KEY
+    ) {
+      const aiBotUser = await User.findOne({ email: 'support@theelect.com' });
+      if (aiBotUser && participantIds.includes(String(aiBotUser._id))) {
+        setTimeout(async () => {
+          try {
+            if (io) io.to(chat._id.toString()).emit('user_typing', { chatId: chat._id.toString(), userId: aiBotUser._id.toString(), userName: aiBotUser.name });
+            
+            const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+            const prompt = `You are TheElect AI, an intelligent, helpful, and highly knowledgeable assistant built into TheElect Connect messaging app. Answer the user's questions on absolutely any topic (science, coding, advice, trivia, etc.) accurately and concisely. Be friendly and conversational. User message: ${content.trim()}`;
+            const aiResponse = await ai.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: prompt,
+            });
+            const aiText = aiResponse.text || "I'm not sure how to respond to that.";
+
+            const aiMessage = await Message.create({
+                chat: chat._id,
+                sender: aiBotUser._id,
+                content: aiText,
+                type: 'text',
+                deliveredTo: [aiBotUser._id.toString(), req.user._id.toString()]
+            });
+            
+            chat.lastMessage = aiMessage._id;
+            chat.lastActivity = new Date();
+            await chat.save();
+            
+            const populatedAiMsg = await aiMessage.populate('sender', 'id name avatar avatarColor');
+            
+            if (io) {
+              io.to(chat._id.toString()).emit('user_stop_typing', { chatId: chat._id.toString(), userId: aiBotUser._id.toString() });
+              io.to(chat._id.toString()).emit('new_message', { chatId: chat._id.toString(), message: populatedAiMsg });
+            }
+          } catch (err) {
+            console.error('Gemini API Error:', err.message);
+            if (io) io.to(chat._id.toString()).emit('user_stop_typing', { chatId: chat._id.toString(), userId: aiBotUser._id.toString() });
+          }
+        }, 500);
+      }
+    }
+
   } catch (err) {
     next(err);
   }

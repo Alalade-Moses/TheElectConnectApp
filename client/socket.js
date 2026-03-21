@@ -25,8 +25,19 @@ const SocketClient = {
       if (window.onSocketDisconnect) window.onSocketDisconnect(reason);
     });
 
-    socket.on('connect_error', (err) => {
+    socket.on('connect_error', async (err) => {
       console.error('[Socket] Connection error:', err.message);
+      if (err.message === 'Authentication required.' || err.message === 'Invalid or expired token.') {
+        // Automatically recover socket if token expired
+        if (window.API && window.Auth) {
+          const refreshed = await window.API.refreshToken();
+          if (refreshed) {
+            console.log('🟢 [Socket] Token refreshed, reconnecting...');
+            socket.auth.token = window.Auth.getAccessToken();
+            socket.connect();
+          }
+        }
+      }
     });
 
     socket.on('new_message', (data) => {
