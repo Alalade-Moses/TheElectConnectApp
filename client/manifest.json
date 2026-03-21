@@ -1,6 +1,6 @@
 {
   "name": "TheElect Connect",
-  "short_name": "TEC",
+  "short_name": "TheElect Connect",
   "description": "TheElect Connect - Real-time messaging, anytime, anywhere.",
   "start_url": "/",
   "display": "standalone",

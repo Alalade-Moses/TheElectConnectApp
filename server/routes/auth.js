@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth');
@@ -195,7 +196,13 @@ router.post('/refresh-token', async (req, res, next) => {
 });
 
 // ─── POST /api/auth/forgot-password ────────────────────────────────────────
-router.post('/forgot-password', async (req, res, next) => {
+const forgotPasswordLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, // 5 minutes
+  max: 3, // limits to 3 requests per 5 minutes
+  message: { success: false, message: 'Too many password reset requests. Please try again in 5 minutes.' },
+});
+
+router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) => {
   try {
     const { email } = req.body;
     if (!email) {

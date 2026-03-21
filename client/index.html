@@ -172,6 +172,54 @@
 
 </div>
 
+<!-- STORY VIEWER OVERLAY -->
+<div id="storyViewer" class="hidden" style="position:fixed;top:0;left:0;right:0;bottom:0;background:#050505;z-index:9999;display:flex;flex-direction:column;">
+  <!-- Progress Bars -->
+  <div style="position:absolute;top:0;left:0;right:0;padding:16px 16px 30px;background:linear-gradient(to bottom, rgba(0,0,0,0.6), transparent);z-index:10;pointer-events:none;">
+    <div id="storyProgressContainer" style="display:flex;gap:4px;height:2px;margin-bottom:12px;"></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;pointer-events:auto;">
+      <div style="display:flex;align-items:center;gap:10px;color:white;">
+        <div id="storyUserAvatar" class="avatar sm"></div>
+        <div>
+          <div id="storyUserName" style="font-weight:600;font-size:14px;text-shadow:0 1px 2px rgba(0,0,0,0.5);"></div>
+          <div id="storyTime" style="font-size:12px;opacity:0.8;text-shadow:0 1px 2px rgba(0,0,0,0.5);"></div>
+        </div>
+      </div>
+      <button id="closeStoryBtn" style="background:none;border:none;color:white;font-size:32px;cursor:pointer;padding:0 8px;text-shadow:0 1px 2px rgba(0,0,0,0.5);line-height:0.8;">&times;</button>
+    </div>
+  </div>
+  
+  <div style="flex:1;display:flex;align-items:center;justify-content:center;position:relative;" id="storyMediaContainer">
+    <div id="storyPrevZone" style="position:absolute;left:0;top:0;bottom:0;width:30%;z-index:5;cursor:pointer;"></div>
+    <div id="storyNextZone" style="position:absolute;right:0;top:0;bottom:0;width:70%;z-index:5;cursor:pointer;"></div>
+    <img id="storyImage" class="hidden" style="max-width:100%;max-height:100%;object-fit:contain;" />
+    <video id="storyVideo" class="hidden" style="max-width:100%;max-height:100%;object-fit:contain;" playsinline></video>
+  </div>
+  
+  <div id="storyCaption" class="hidden" style="position:absolute;bottom:0;left:0;right:0;padding:40px 20px 20px;text-align:center;color:white;background:linear-gradient(to top, rgba(0,0,0,0.8), transparent);font-size:15px;z-index:10;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,0.8);"></div>
+</div>
+
+<!-- STATUS UPLOAD MODAL -->
+<div class="modal-overlay" id="statusUploadModal">
+  <div class="modal" style="width: 400px; text-align:center;">
+    <h2>Update Status</h2>
+    <div id="statusPreviewContainer" style="width:100%;height:300px;background:var(--navy-3);border-radius:12px;margin:16px 0;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative;">
+       <div id="statusPromptText" style="color:var(--muted);">Select photo or video</div>
+       <img id="statusImgPreview" class="hidden" style="width:100%;height:100%;object-fit:cover;" />
+       <video id="statusVidPreview" class="hidden" style="width:100%;height:100%;object-fit:cover;" controls playsinline></video>
+    </div>
+    <input type="file" id="statusMediaInput" accept="image/*,video/*" style="display:none;" />
+    <button class="btn btn-ghost" onclick="document.getElementById('statusMediaInput').click();" style="margin-bottom:12px;width:100%;">Choose File</button>
+    
+    <input type="text" class="search-input" id="statusCaptionInput" placeholder="Add a caption..." style="width:100%;background:var(--navy-3);padding:12px;border-radius:8px;margin-bottom:20px;text-align:center;" maxlength="200" />
+    
+    <div class="modal-actions">
+      <button class="btn btn-ghost" id="statusCancelBtn">Cancel</button>
+      <button class="btn btn-install" id="statusUploadBtn" style="background:var(--cyan);color:#fff;border-radius:8px;" disabled>Status Upload</button>
+    </div>
+  </div>
+</div>
+
 <!-- NEW CHAT MODAL -->
 <div class="modal-overlay" id="newChatModal">
   <div class="modal">
@@ -265,6 +313,7 @@
 <script src="api.js"></script>
 <script src="socket.js"></script>
 <script src="call.js"></script>
+<script src="status.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

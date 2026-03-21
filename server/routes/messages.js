@@ -3,6 +3,29 @@ const router = express.Router();
 const Chat = require('../models/Chat');
 const Message = require('../models/Message');
 const { protect } = require('../middleware/auth');
+const multer = require('multer');
+const path = require('path');
+const fs = require('fs');
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    const dir = path.join(__dirname, '../../client/uploads/voice');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    cb(null, dir);
+  },
+  filename: (req, file, cb) => {
+    cb(null, `voice_${req.user._id}_${Date.now()}.webm`);
+  },
+});
+
+const uploadVoice = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith('audio/') || file.mimetype.startsWith('video/webm')) cb(null, true);
+    else cb(new Error('Only audio/webm files allowed.'));
+  },
+});
 
 // ─── GET /api/messages/:chatId — paginated history ──────────────────────────
 router.get('/:chatId', protect, async (req, res, next) => {
@@ -67,6 +90,40 @@ router.post('/:chatId', protect, async (req, res, next) => {
     await chat.save();
 
     const populated = await message.populate('sender', 'id name avatar avatarColor');
+    res.status(201).json({ success: true, message: populated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─── POST /api/messages/:chatId/voice — send audio message ──────────────────
+router.post('/:chatId/voice', protect, uploadVoice.single('audio'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ success: false, message: 'Audio file required.' });
+
+    const chat = await Chat.findOne({ _id: req.params.chatId, participants: req.user._id });
+    if (!chat) return res.status(404).json({ success: false, message: 'Chat not found.' });
+
+    const audioUrl = `/uploads/voice/${req.file.filename}`;
+    const message = await Message.create({
+      chat: chat._id,
+      sender: req.user._id,
+      content: audioUrl,
+      type: 'audio',
+      replyTo: req.body.replyTo || null,
+      deliveredTo: [req.user._id],
+    });
+
+    chat.lastMessage = message._id;
+    chat.lastActivity = new Date();
+    await chat.save();
+
+    const populated = await message.populate('sender', 'id name avatar avatarColor');
+    
+    // Auto-broadcast the voice note!
+    const io = req.app.get('io');
+    if (io) io.to(chat._id.toString()).emit('new_message', { chatId: chat._id.toString(), message: populated });
+
     res.status(201).json({ success: true, message: populated });
   } catch (err) {
     next(err);

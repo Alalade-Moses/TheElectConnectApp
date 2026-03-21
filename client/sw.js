@@ -1,36 +1,66 @@
-const CACHE = 'tec-v3';
-const STATIC = ['/', '/index.html', '/auth.html', '/style.css', '/auth.css', '/app.js', '/auth.js', '/api.js', '/socket.js', '/manifest.json', '/icons/icon-192x192.png', '/icons/icon-512x512.png'];
+const CACHE_NAME = 'chatapp-v3';
+const STATIC_ASSETS = [
+  '/',
+  '/index.html',
+  '/auth.html',
+  '/index.css',
+  '/auth.css',
+  '/app.js',
+  '/api.js',
+  '/socket.js',
+  '/call.js',
+  '/status.js',
+  '/manifest.json',
+  '/icons/icon-192x192.png',
+  '/icons/icon-512x512.png'
+];
 
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(STATIC)).then(() => self.skipWaiting()));
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
+      .then(() => self.skipWaiting())
+  );
 });
 
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) => {
+      return Promise.all(
+        keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+      );
+    }).then(() => self.clients.claim())
+  );
 });
 
-self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || e.request.url.includes('/api/') || e.request.url.includes('/socket.io/')) return;
-  e.respondWith(
-    caches.match(e.request).then(cached => {
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => {
       if (cached) return cached;
-      return fetch(e.request).then(res => {
-        if (res && res.status === 200) { const clone = res.clone(); caches.open(CACHE).then(c => c.put(e.request, clone)); }
-        return res;
-      }).catch(() => e.request.destination === 'document' ? caches.match('/index.html') : undefined);
+      return fetch(event.request).then((networkRes) => {
+        if (networkRes && networkRes.status === 200) {
+          const clone = networkRes.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return networkRes;
+      }).catch(() => {
+        if (event.request.destination === 'document') return caches.match('/index.html');
+      });
     })
   );
 });
 
-self.addEventListener('push', e => {
-  const d = e.data ? e.data.json() : {};
-  e.waitUntil(self.registration.showNotification(d.title || 'TheElect Connect', {
-    body: d.body || 'New message',
+self.addEventListener('push', (event) => {
+  const data = event.data ? event.data.json() : {};
+  event.waitUntil(self.registration.showNotification(data.title || 'New Message', {
+    body: data.body || 'You have a new message',
     icon: '/icons/icon-192x192.png',
     badge: '/icons/icon-72x72.png',
-    vibrate: [200,100,200],
-    data: { url: d.url || '/' }
+    data: { url: data.url || '/' }
   }));
 });
 
-self.addEventListener('notificationclick', e => { e.notification.close(); clients.openWindow(e.notification.data?.url || '/'); });
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  clients.openWindow(event.notification.data.url || '/');
+});

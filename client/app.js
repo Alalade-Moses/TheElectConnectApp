@@ -170,54 +170,9 @@ function renderChatList(filter='') {
 
 // ── Render Status List ────────────────────────────────────────────────────────
 function renderStatusList() {
-  const list = document.getElementById('statusList');
-  if (!list) return;
-  list.innerHTML = '';
-  
-  const myStatus = document.createElement('div');
-  myStatus.className = 'chat-item';
-  myStatus.style.borderBottom = '8px solid var(--navy-3)';
-  const myAv = createAvatar(currentUser, 'md');
-  myAv.style.border = '2px solid var(--cyan)';
-  myStatus.innerHTML = `<div class="chat-item-avatar"></div>
-    <div class="chat-item-info">
-      <div class="chat-item-top"><span class="chat-item-name">My Status</span></div>
-      <div class="chat-item-bottom"><span class="chat-item-preview">${esc(currentUser?.status || 'Hey there! I am using TheElect Connect.')}</span></div>
-    </div>`;
-  myStatus.querySelector('.chat-item-avatar').appendChild(myAv);
-  list.appendChild(myStatus);
-
-  const label = document.createElement('div');
-  label.style.padding = '12px 16px 4px';
-  label.style.fontSize = '12px';
-  label.style.fontWeight = '700';
-  label.style.color = 'var(--muted)';
-  label.style.textTransform = 'uppercase';
-  label.textContent = 'Recent updates';
-  list.appendChild(label);
-
-  const friends = chats.filter(c => !c.isGroup).map(c => getChatContact(c));
-  if (!friends.length) {
-    list.innerHTML += `<div style="padding:20px;text-align:center;color:var(--muted);font-size:13px;">No recent updates</div>`;
-    return;
+  if (window.StatusManager) {
+    window.StatusManager.renderList();
   }
-
-  friends.forEach(f => {
-    if (!f) return;
-    const item = document.createElement('div');
-    item.className = 'chat-item';
-    item.style.borderBottom = '1px solid var(--border)';
-    const av = createAvatar(f, 'md');
-    av.style.border = '2px solid var(--cyan)';
-    item.innerHTML = `<div class="chat-item-avatar"></div>
-      <div class="chat-item-info">
-        <div class="chat-item-top"><span class="chat-item-name">${esc(f.name)}</span></div>
-        <div class="chat-item-bottom"><span class="chat-item-preview">${esc(f.status || 'Available')}</span></div>
-      </div>`;
-    item.querySelector('.chat-item-avatar').appendChild(av);
-    item.addEventListener('click', () => showToast(`Status: ${f.status || 'Available'}`));
-    list.appendChild(item);
-  });
 }
 
 // ── Open Chat ─────────────────────────────────────────────────────────────────
@@ -305,10 +260,15 @@ function renderMessages(chatId) {
     const edited = msg.isEdited ? `<span style="font-size:10px;color:var(--muted);margin-right:4px;">(edited)</span>` : '';
     const status = isMe ? readStatus(msg) : '';
 
+    let bubbleContent = fmtText(msg.content||'');
+    if (msg.type === 'audio') {
+      bubbleContent = `<audio controls src="${msg.content}" style="max-width:100%;height:40px;outline:none;border-radius:20px;"></audio>`;
+    }
+
     wrapper.innerHTML = `
       <div class="message-bubble">
         ${groupSender}
-        <div class="message-text">${fmtText(msg.content||'')}</div>
+        <div class="message-text">${bubbleContent}</div>
         <div class="message-meta">${edited}<span class="message-time">${fmtMsgTime(msg.createdAt||msg.time)}</span>${status}</div>
       </div>`;
 
@@ -588,7 +548,55 @@ document.getElementById('searchInput').addEventListener('input', e=>{ clearTimeo
 document.getElementById('messageInput').addEventListener('input', e=>{ autoResize(e.target); toggleSendMic(); SocketClient.typing(currentChatId); });
 document.getElementById('messageInput').addEventListener('keydown', e=>{ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();} });
 document.getElementById('sendBtn').addEventListener('click', sendMessage);
-document.getElementById('micBtn').addEventListener('click', ()=>showToast('Voice messages coming soon! 🎤'));
+/* === Voice Note Logic === */
+let mediaRecorder = null;
+let audioChunks = [];
+let recordingStream = null;
+
+async function startRecording() {
+  if (!currentChatId) return;
+  try {
+    recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mediaRecorder = new MediaRecorder(recordingStream);
+    audioChunks = [];
+    mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+    mediaRecorder.onstop = async () => {
+      recordingStream.getTracks().forEach(t => t.stop());
+      const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+      audioChunks = [];
+      if (audioBlob.size > 100) {
+        const fd = new FormData();
+        fd.append('audio', audioBlob, 'voicenote.webm');
+        try {
+          const res = await API.uploadVoiceNote(currentChatId, fd);
+          const data = await res.json();
+          if (!data.success) showToast(data.message || 'Failed to send voice note');
+        } catch (err) {
+          showToast('Error uploading voice note');
+        }
+      }
+    };
+    mediaRecorder.start();
+    document.getElementById('micBtn').style.color = 'red';
+  } catch (err) {
+    showToast('Microphone access denied or unavailable 🎤');
+  }
+}
+
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop();
+    document.getElementById('micBtn').style.color = '';
+  }
+}
+
+const micBtn = document.getElementById('micBtn');
+micBtn.addEventListener('mousedown', startRecording);
+micBtn.addEventListener('mouseup', stopRecording);
+micBtn.addEventListener('mouseleave', stopRecording);
+micBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startRecording(); });
+micBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopRecording(); });
+micBtn.addEventListener('touchcancel', (e) => { e.preventDefault(); stopRecording(); });
 document.getElementById('emojiBtn').addEventListener('click', e=>{ e.stopPropagation(); document.getElementById('emojiPicker').classList.toggle('open'); });
 document.getElementById('attachBtn').addEventListener('click', ()=>showToast('File sharing coming soon! 📎'));
 document.getElementById('backBtn').addEventListener('click', ()=>{ document.getElementById('sidebar').classList.remove('hidden'); document.getElementById('chatWindow').classList.add('hidden'); document.getElementById('welcomeScreen').classList.remove('hidden'); currentChatId=null; });
