@@ -1,0 +1,13 @@
+{
+  "name": "theelect-connect",
+  "version": "1.0.0",
+  "description": "Full-stack chat application",
+  "scripts": {
+    "postinstall": "cd server && npm install && cd ../client && npm install --legacy-peer-deps",
+    "build": "cd client && npm run build",
+    "start": "cd server && node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

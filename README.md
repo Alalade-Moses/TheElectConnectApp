@@ -6,50 +6,47 @@ A modern, full-stack Progressive Web Application (PWA) for real-time messaging. 
 - **Real-time Messaging:** Send and receive messages instantly via Socket.IO.
 - **Secure Authentication:** JWT-based user authentication, including registration, login, email verification, and password recovery.
 - **Dynamic Profiles:** Customize your profile with avatars, display names, and personalized status messages.
-- **Group Chats:** Create and manage group conversations effortlessly.
-- **Status Updates:** Share updates with your contacts and view recent activities in a dedicated "Status" tab.
-- **PWA Support:** Install directly to your device for a native-like experience with offline capabilities and push notifications.
-- **Responsive Design:** A beautiful and interactive UI optimized for both desktop and mobile devices.
+- **Media & Voice Notes:** Share images, videos, documents, and record voice notes directly in chat.
+- **Status Updates:** Share 24-hour visual status updates with your contacts.
+- **PWA Support:** Install directly to your device for a native-like experience with offline capabilities and push notifications powered by Vite PWA (Workbox).
+- **Responsive Design:** A beautiful React SPA optimized for both desktop and mobile devices.
 
 ## Tech Stack
-- **Frontend:** HTML5, CSS3, Vanilla JavaScript
+- **Frontend:** React, Vite, React Router, CSS Variables
 - **Backend:** Node.js, Express.js
 - **Database:** MongoDB, Mongoose
 - **Real-time Engine:** Socket.IO
 - **Security:** Helmet, express-mongo-sanitize, express-rate-limit
 
-## Installation & Setup
+## Installation & Setup (Local Development)
 
 1. **Clone the repository and install dependencies:**
-   Ensure you have Node.js installed, then run:
+   Ensure you have Node.js installed. We use a root `package.json` to manage both the server and client workspaces.
    ```bash
    npm install
    ```
 
 2. **Configure Environment Variables:**
-   Rename `server/.env.example` to `server/.env` and update the database and configuration credentials:
-   ```env
-   PORT=5000
-   NODE_ENV=development
-   MONGO_URI=mongodb+srv://<user>:<password>@cluster.mongodb.net/tec_chat?retryWrites=true&w=majority
-   JWT_SECRET=your_jwt_secret_key
-   JWT_REFRESH_SECRET=your_refresh_secret_key
-   CLIENT_URL=http://localhost:5000
-   ```
+   Rename `server/.env.example` to `server/.env` and configure your MongoDB, JWT, and SMTP credentials.
 
-3. **Start the Application:**
-   To run the application in development mode:
+3. **Run the Application:**
+   First, build the React frontend:
    ```bash
-   npm run dev
+   npm run build
    ```
-   Or to run it normally:
+   Then, start the Node.js production server (which serves the built React app via `client/dist`):
    ```bash
-   node server/server.js
+   npm start
    ```
-
-4. **Access the App:**
    Open your browser and navigate to `http://localhost:5000`.
 
+## Production Deployment (Render)
+
+This project is configured to deploy instantly on platforms like Render as a single Web Service:
+- **Build Command:** `npm install && npm run build`
+- **Start Command:** `npm start`
+Render will automatically install Node modules for the server and client, build the React Vite bundle, and deploy the Node instance.
+
 ## Architecture
-- `client/`: Houses the PWA frontend components, CSS, and main UI interaction logic (`app.js`, `api.js`, `socket.js`).
+- `client/`: Contains the React SPA frontend, components, pages, contexts, routing, and PWA configurations.
 - `server/`: Contains the backend API definitions, MongoDB database wrappers, models, user authentication scripts, and the WebSocket (`socket.io`) handler.

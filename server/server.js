@@ -128,13 +128,15 @@ app.use('/api/messages', require('./routes/messages'));
 app.use('/api/status', require('./routes/status'));
 
 // ─── Static file serving ─────────────────────────────────────────────────────
-const clientDir = path.join(__dirname, '..', 'client');
+const clientDir = path.join(__dirname, '..', 'client', 'dist');
 app.use(express.static(clientDir));
-app.use('/uploads', express.static(path.join(clientDir, 'uploads')));
+app.use('/uploads', express.static(path.join(__dirname, '..', 'client', 'uploads')));
 
-// SPA fallback – auth.html for auth routes, index.html for app
-app.get('/auth*', (req, res) => res.sendFile(path.join(clientDir, 'auth.html')));
-app.get('*', (req, res) => res.sendFile(path.join(clientDir, 'index.html')));
+// SPA fallback – index.html for app routing (handled by React Router)
+app.get('*', (req, res) => {
+  if (req.originalUrl.startsWith('/api') || req.originalUrl.startsWith('/socket.io')) return res.status(404).json({ success: false, message: 'Not found' });
+  res.sendFile(path.join(clientDir, 'index.html'));
+});
 
 // ─── Error Handler ───────────────────────────────────────────────────────────
 app.use(errorHandler);
