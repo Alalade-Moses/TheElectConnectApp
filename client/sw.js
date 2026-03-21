@@ -1,11 +1,12 @@
-const CACHE_NAME = 'chatapp-v3';
+const CACHE_NAME = 'chatapp-v5';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/auth.html',
-  '/index.css',
+  '/style.css',
   '/auth.css',
   '/app.js',
+  '/auth.js',
   '/api.js',
   '/socket.js',
   '/call.js',
@@ -17,8 +18,15 @@ const STATIC_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_ASSETS))
-      .then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then(async (cache) => {
+      for (const asset of STATIC_ASSETS) {
+        try {
+          await cache.add(asset);
+        } catch (e) {
+          console.warn('[SW] Cache add failed for', asset);
+        }
+      }
+    }).then(() => self.skipWaiting())
   );
 });
 
@@ -33,7 +41,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  if (event.request.method !== 'GET' || !event.request.url.startsWith('http')) return;
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;

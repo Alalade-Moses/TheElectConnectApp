@@ -130,6 +130,70 @@ router.post('/:chatId/voice', protect, uploadVoice.single('audio'), async (req, 
   }
 });
 
+const uploadFile = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      const dir = path.join(__dirname, '../../client/uploads/files');
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname);
+      cb(null, `file_${req.user._id}_${Date.now()}${ext}`);
+    },
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB limit
+  fileFilter: (req, file, cb) => {
+    // Only block dangerous executable files
+    if (file.mimetype.startsWith('application/x-msdownload') || file.mimetype.includes('javascript') || file.mimetype.includes('exe')) {
+      cb(new Error('Executable files are not allowed.'));
+    } else {
+      cb(null, true);
+    }
+  },
+});
+
+// ─── POST /api/messages/:chatId/file — send file/image ──────────────────────
+router.post('/:chatId/file', protect, uploadFile.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ success: false, message: 'File required.' });
+
+    const chat = await Chat.findOne({ _id: req.params.chatId, participants: req.user._id });
+    if (!chat) return res.status(404).json({ success: false, message: 'Chat not found.' });
+
+    const fileUrl = `/uploads/files/${req.file.filename}`;
+    const isImage = req.file.mimetype.startsWith('image/');
+    
+    let msgType = isImage ? 'image' : 'file';
+    
+    const message = await Message.create({
+      chat: chat._id,
+      sender: req.user._id,
+      content: req.body.caption || (isImage ? '📷 Image' : `📎 ${req.file.originalname}`),
+      type: msgType,
+      fileUrl: fileUrl,
+      fileName: req.file.originalname,
+      fileSize: req.file.size,
+      replyTo: req.body.replyTo || null,
+      deliveredTo: [req.user._id],
+    });
+
+    chat.lastMessage = message._id;
+    chat.lastActivity = new Date();
+    await chat.save();
+
+    const populated = await message.populate('sender', 'id name avatar avatarColor');
+    
+    // Auto-broadcast the file message
+    const io = req.app.get('io');
+    if (io) io.to(chat._id.toString()).emit('new_message', { chatId: chat._id.toString(), message: populated });
+
+    res.status(201).json({ success: true, message: populated });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ─── PUT /api/messages/:chatId/read — mark all as read ──────────────────────
 router.put('/:chatId/read', protect, async (req, res, next) => {
   try {

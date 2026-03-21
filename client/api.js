@@ -129,6 +129,7 @@ const API = {
   getMessages: (chatId, page = 1) => apiFetch(`/messages/${chatId}?page=${page}&limit=50`),
   sendMessage: (chatId, body) => apiFetch(`/messages/${chatId}`, { method: 'POST', body: JSON.stringify(body) }),
   uploadVoiceNote: (chatId, formData) => apiFetch(`/messages/${chatId}/voice`, { method: 'POST', body: formData }),
+  uploadFile: (chatId, formData) => apiFetch(`/messages/${chatId}/file`, { method: 'POST', body: formData }),
   markRead: (chatId) => apiFetch(`/messages/${chatId}/read`, { method: 'PUT' }),
   deleteMessage: (msgId, body) => apiFetch(`/messages/${msgId}`, { method: 'DELETE', body: JSON.stringify(body) }),
   editMessage: (msgId, body) => apiFetch(`/messages/${msgId}/edit`, { method: 'PUT', body: JSON.stringify(body) }),

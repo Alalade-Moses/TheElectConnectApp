@@ -73,7 +73,8 @@ function createAvatar(user, size='') {
 function getChatContact(chat) {
   if (!chat) return null;
   if (chat.isGroup) return { name: chat.name, avatarColor: chat.avatarColor, isGroup: true, online: false };
-  return chat.participants?.find(p => p.id !== currentUser?.id) || chat.participants?.[0];
+  const cid = currentUser?._id || currentUser?.id;
+  return chat.participants?.find(p => (p._id || p.id) !== cid) || chat.participants?.[0];
 }
 
 function readStatus(msg) {
@@ -263,6 +264,14 @@ function renderMessages(chatId) {
     let bubbleContent = fmtText(msg.content||'');
     if (msg.type === 'audio') {
       bubbleContent = `<audio controls src="${msg.content}" style="max-width:100%;height:40px;outline:none;border-radius:20px;"></audio>`;
+    } else if (msg.type === 'image') {
+      bubbleContent = `<img src="${msg.fileUrl}" alt="Attachment" style="max-width:240px;border-radius:8px;cursor:pointer;margin-bottom:4px;display:block;background:rgba(255,255,255,0.1);" onclick="window.open('${msg.fileUrl}', '_blank')"/>
+                       ${msg.content && msg.content !== '📷 Image' ? fmtText(msg.content) : ''}`;
+    } else if (msg.type === 'file' || msg.fileUrl) {
+      bubbleContent = `<div style="display:flex;align-items:center;background:rgba(0,0,0,0.1);padding:8px 12px;border-radius:8px;margin-bottom:4px;cursor:pointer;" onclick="window.open('${msg.fileUrl}', '_blank')">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right:8px;"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/></svg>
+        <div style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;color:var(--cyan);">${esc(msg.fileName || 'Document')}</div>
+      </div>${msg.content && !msg.content.startsWith('📎 ') ? fmtText(msg.content) : ''}`;
     }
 
     wrapper.innerHTML = `
@@ -503,7 +512,7 @@ async function searchUsers(q) {
       item.appendChild(info);
       item.addEventListener('click', async()=>{
         closeAllModals();
-        const res2=await API.createChat({userId:u.id}); const data2=await res2.json();
+        const res2=await API.createChat({userId: u._id || u.id}); const data2=await res2.json();
         if (data2.success) { if (!chats.find(c=>c._id===data2.chat._id)) chats.unshift(data2.chat); renderChatList(); openChat(data2.chat._id); }
         else showToast(data2.message||'Failed to open chat');
       });
@@ -598,7 +607,39 @@ micBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startRecordin
 micBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopRecording(); });
 micBtn.addEventListener('touchcancel', (e) => { e.preventDefault(); stopRecording(); });
 document.getElementById('emojiBtn').addEventListener('click', e=>{ e.stopPropagation(); document.getElementById('emojiPicker').classList.toggle('open'); });
-document.getElementById('attachBtn').addEventListener('click', ()=>showToast('File sharing coming soon! 📎'));
+// Setup File Upload Input
+let fileInput = document.getElementById('chatFileInput');
+if (!fileInput) {
+  fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.id = 'chatFileInput';
+  fileInput.accept = '*/*';
+  fileInput.style.display = 'none';
+  document.body.appendChild(fileInput);
+  
+  fileInput.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file || !currentChatId) return;
+    const isImage = file.type.startsWith('image/');
+    if (file.size > 10 * 1024 * 1024) return showToast('File too large (Max 10MB)');
+    
+    // Optional basic preview UI or caption
+    const fd = new FormData();
+    fd.append('file', file);
+    // Send immediately since no caption UI is built yet
+    showToast(`Uploading ${isImage ? 'image' : 'file'}...`, 2000);
+    try {
+      const res = await API.uploadFile(currentChatId, fd);
+      const data = await res.json();
+      if (!data.success) showToast(data.message || 'Upload failed');
+    } catch {
+      showToast('Network error uploading file');
+    }
+    fileInput.value = '';
+  });
+}
+
+document.getElementById('attachBtn').addEventListener('click', ()=>{ if(currentChatId) fileInput.click(); else showToast('Open a chat to attach files'); });
 document.getElementById('backBtn').addEventListener('click', ()=>{ document.getElementById('sidebar').classList.remove('hidden'); document.getElementById('chatWindow').classList.add('hidden'); document.getElementById('welcomeScreen').classList.remove('hidden'); currentChatId=null; });
 document.getElementById('menuBtn').addEventListener('click', e=>{ e.stopPropagation(); document.getElementById('mainMenu').classList.toggle('open'); });
 document.getElementById('newChatBtn').addEventListener('click', ()=>{ document.getElementById('newChatModal').classList.add('open'); document.getElementById('newChatSearch').value=''; document.getElementById('userSearchResults').innerHTML='<div style="padding:12px;text-align:center;color:var(--muted);font-size:13px;">Type a name or email to search</div>'; setTimeout(()=>document.getElementById('newChatSearch').focus(),100); });
@@ -678,7 +719,7 @@ document.getElementById('groupSearchInput').addEventListener('input', (e) => {
       list.innerHTML = '';
       data.users.forEach(u => {
         const item = document.createElement('div'); item.className = 'chat-item'; item.style.borderBottom = '1px solid var(--border)';
-        const isSelected = groupSelectedUsers.some(su => su.id === u.id);
+        const isSelected = groupSelectedUsers.some(su => (su._id || su.id) === (u._id || u.id));
         const av = createAvatar(u, ''); av.style.cssText = 'width:40px;height:40px;flex-shrink:0;';
         const info = document.createElement('div'); info.style.marginLeft = '12px'; info.style.flex = '1';
         info.innerHTML = `<div style="font-weight:500;font-size:14px;">${esc(u.name)}</div>`;
@@ -687,7 +728,7 @@ document.getElementById('groupSearchInput').addEventListener('input', (e) => {
         if (isSelected) check.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>';
         item.appendChild(av); item.appendChild(info); item.appendChild(check);
         item.addEventListener('click', () => {
-          if (isSelected) { groupSelectedUsers = groupSelectedUsers.filter(su => su.id !== u.id); }
+          if (isSelected) { groupSelectedUsers = groupSelectedUsers.filter(su => (su._id || su.id) !== (u._id || u.id)); }
           else { groupSelectedUsers.push(u); }
           document.getElementById('groupParticipantCount').textContent = groupSelectedUsers.length;
           document.getElementById('groupCreateBtn').disabled = groupSelectedUsers.length === 0 || !document.getElementById('groupNameInput').value.trim();
@@ -703,7 +744,7 @@ document.getElementById('groupNameInput').addEventListener('input', (e) => {
 });
 document.getElementById('groupCreateBtn').addEventListener('click', async () => {
   const name = document.getElementById('groupNameInput').value.trim();
-  const participantIds = groupSelectedUsers.map(u => u.id);
+  const participantIds = groupSelectedUsers.map(u => u._id || u.id);
   const btn = document.getElementById('groupCreateBtn'); btn.textContent = 'Creating...'; btn.disabled = true;
   try {
     const res = await API.createGroup({ name, participantIds }); const data = await res.json();
@@ -741,16 +782,29 @@ document.querySelectorAll('.tab-btn').forEach(b=>b.addEventListener('click', ()=
   document.getElementById('chatList').classList.toggle('hidden', t !== 'chats');
   const sList = document.getElementById('statusList');
   if (sList) sList.classList.toggle('hidden', t !== 'status');
-  if (t === 'status') renderStatusList();
+  if (t === 'status') {
+    if (window.StatusManager) window.StatusManager.renderList();
+    const fab = document.getElementById('fabNewChat');
+    if (fab) {
+      fab.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
+      fab.onclick = () => { document.getElementById('statusUploadModal')?.classList.add('open'); document.getElementById('statusMediaInput').value = ''; };
+    }
+  } else {
+    const fab = document.getElementById('fabNewChat');
+    if (fab) {
+      fab.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>';
+      fab.onclick = () => { document.getElementById('newChatModal')?.classList.add('open'); setTimeout(() => document.getElementById('newChatSearch')?.focus(), 100); };
+    }
+  }
   if (t === 'contacts') {
     document.getElementById('newChatBtn').click();
     document.querySelector('.tab-btn[data-tab="chats"]').click(); // Revert back instantly
   } 
 }));
 document.getElementById('chatMenuBtn').addEventListener('click', e=>{ e.stopPropagation(); document.getElementById('chatMenu').classList.toggle('open'); });
-document.addEventListener('click', e=>{ if(!e.target.closest('.dropdown'))closeAllDropdowns(); if(!e.target.closest('#emojiBtn')&&!e.target.closest('#emojiPicker'))document.getElementById('emojiPicker').classList.remove('open'); if(!e.target.closest('#contextMenu'))document.getElementById('contextMenu').classList.remove('open'); });
-document.addEventListener('keydown', e=>{ if(e.key==='Escape'){closeAllDropdowns();closeAllModals();closeInfoPanel();document.getElementById('emojiPicker').classList.remove('open');} });
-window.addEventListener('resize',()=>{ const m=window.innerWidth<=768; document.getElementById('backBtn').style.display=m&&currentChatId?'flex':'none'; });
+document.addEventListener('click', e=>{ if(!e.target.closest('.dropdown'))closeAllDropdowns(); if(!e.target.closest('#emojiBtn')&&!e.target.closest('#emojiPicker'))document.getElementById('emojiPicker')?.classList.remove('open'); if(!e.target.closest('#contextMenu'))document.getElementById('contextMenu')?.classList.remove('open'); });
+document.addEventListener('keydown', e=>{ if(e.key==='Escape'){closeAllDropdowns();closeAllModals();closeInfoPanel();document.getElementById('emojiPicker')?.classList.remove('open');} });
+window.addEventListener('resize',()=>{ const m=window.innerWidth<=768; const b=document.getElementById('backBtn'); if(b) b.style.display=m&&currentChatId?'flex':'none'; });
 
 // ── App Init ──────────────────────────────────────────────────────────────────
 async function init() {
@@ -760,7 +814,7 @@ async function init() {
   // Verify session is still valid
   try {
     const res=await API.getMe(); const data=await res.json();
-    if(data.success){ currentUser=data.user; Auth.setSession(Auth.getAccessToken(),Auth.getRefreshToken(),data.user); initUserUI(); }
+    if(data.success){ currentUser=data.user; window.currentUser=currentUser; Auth.setSession(Auth.getAccessToken(),Auth.getRefreshToken(),data.user); initUserUI(); }
     else { Auth.clearSession(); Auth.redirectToAuth(); return; }
   } catch { Auth.clearSession(); Auth.redirectToAuth(); return; }
 
