@@ -236,7 +236,7 @@ async function openChat(chatId) {
     if (!currentChat) return;
 
     if (window.innerWidth <= 900) {
-      document.getElementById('sidebar').classList.add('mobile-slide-out');
+      document.getElementById('sidebar').classList.add('mobile-hidden');
     }
 
     const contact = getChatContact(currentChat);
@@ -478,9 +478,18 @@ window.onMessageDelivered = ({ chatId, deliveredTo }) => {
   if (chatId===currentChatId) renderMessages(chatId);
 };
 
-window.onMessageDeleted = ({ chatId, messageId }) => {
-  if (messages[chatId]) { const m=messages[chatId].find(x=>x._id===messageId); if(m){ m.isDeleted=true; m.content='This message was deleted'; } }
-  if (chatId===currentChatId) renderMessages(chatId);
+window.onMessageDeleted = ({ chatId, messageId, deleteFor, deletedBy }) => {
+  if (!messages[chatId]) return;
+  const myId = currentUser?.id || currentUser?._id;
+  if (deleteFor === 'me' && deletedBy === myId) {
+    // Remove from local array for the person who deleted it for themselves
+    messages[chatId] = messages[chatId].filter(x => x._id !== messageId);
+  } else {
+    // Mark as deleted for everyone
+    const m = messages[chatId].find(x => x._id === messageId);
+    if (m) { m.isDeleted = true; m.content = 'This message was deleted'; }
+  }
+  if (chatId === currentChatId) renderMessages(chatId);
 };
 
 // ── Context Menu ──────────────────────────────────────────────────────────────
@@ -911,6 +920,75 @@ document.getElementById('chatMenuBtn').addEventListener('click', e=>{ e.stopProp
 document.addEventListener('click', e=>{ if(!e.target.closest('.dropdown'))closeAllDropdowns(); if(!e.target.closest('#emojiBtn')&&!e.target.closest('#emojiPicker'))document.getElementById('emojiPicker')?.classList.remove('open'); if(!e.target.closest('#contextMenu'))document.getElementById('contextMenu')?.classList.remove('open'); });
 document.addEventListener('keydown', e=>{ if(e.key==='Escape'){closeAllDropdowns();closeAllModals();closeInfoPanel();document.getElementById('emojiPicker')?.classList.remove('open');} });
 window.addEventListener('resize',()=>{ const m=window.innerWidth<=900; const b=document.getElementById('backBtn'); if(b) b.style.display=m&&currentChatId?'flex':'none'; });
+
+// ── Back Button ──────────────────────────────────────────────────────
+const backBtn = document.getElementById('backBtn');
+if (backBtn) backBtn.addEventListener('click', () => {
+  document.getElementById('sidebar').classList.remove('mobile-hidden');
+  document.getElementById('chatWindow').classList.add('hidden');
+  document.getElementById('welcomeScreen').classList.remove('hidden');
+  currentChatId = null;
+});
+
+// ── Status Upload ─────────────────────────────────────────────────────
+let statusFile = null;
+const statusMediaInput = document.getElementById('statusMediaInput');
+const statusImgPreview = document.getElementById('statusImgPreview');
+const statusVidPreview = document.getElementById('statusVidPreview');
+const statusPromptText = document.getElementById('statusPromptText');
+const statusUploadBtn = document.getElementById('statusUploadBtn');
+
+if (statusMediaInput) {
+  statusMediaInput.addEventListener('change', (e) => {
+    statusFile = e.target.files[0];
+    if (!statusFile) return;
+    const url = URL.createObjectURL(statusFile);
+    if (statusFile.type.startsWith('image/')) {
+      statusImgPreview.src = url; statusImgPreview.classList.remove('hidden');
+      statusVidPreview.classList.add('hidden');
+    } else {
+      statusVidPreview.src = url; statusVidPreview.classList.remove('hidden');
+      statusImgPreview.classList.add('hidden');
+    }
+    statusPromptText.style.display = 'none';
+    statusUploadBtn.disabled = false;
+  });
+}
+
+if (statusUploadBtn) {
+  statusUploadBtn.addEventListener('click', async () => {
+    if (!statusFile) return;
+    statusUploadBtn.textContent = 'Uploading...';
+    statusUploadBtn.disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append('media', statusFile);
+      fd.append('caption', document.getElementById('statusCaptionInput')?.value || '');
+      const res = await fetch('/api/status', { method: 'POST', headers: { Authorization: `Bearer ${Auth.getAccessToken()}` }, body: fd });
+      const data = await res.json();
+      if (data.success) {
+        showToast('Status posted! ✨');
+        document.getElementById('statusUploadModal').classList.remove('open');
+        statusFile = null; statusImgPreview.classList.add('hidden'); statusVidPreview.classList.add('hidden');
+        statusPromptText.style.display = ''; statusMediaInput.value = '';
+      } else {
+        showToast(data.message || 'Upload failed');
+      }
+    } catch { showToast('Network error'); }
+    statusUploadBtn.textContent = 'Status Upload';
+    statusUploadBtn.disabled = false;
+  });
+}
+
+document.getElementById('statusCancelBtn')?.addEventListener('click', () => {
+  document.getElementById('statusUploadModal').classList.remove('open');
+  statusFile = null;
+  if (statusImgPreview) { statusImgPreview.classList.add('hidden'); statusImgPreview.src = ''; }
+  if (statusVidPreview) { statusVidPreview.classList.add('hidden'); statusVidPreview.src = ''; }
+  if (statusPromptText) statusPromptText.style.display = '';
+  if (statusMediaInput) statusMediaInput.value = '';
+  if (statusUploadBtn) statusUploadBtn.disabled = true;
+});
 
 // ── App Init ──────────────────────────────────────────────────────────────────
 async function init() {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chatapp-v11';
+const CACHE_NAME = 'chatapp-v12';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

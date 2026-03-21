@@ -367,19 +367,36 @@ body {
 /* Responsive */
 @media (max-width: 900px) {
   :root { --sidebar-w: 100vw; }
-  #app { flex-direction: row; }
-  #sidebar { width: 100vw; flex-shrink: 0; transition: none; border-right: none; }
-  #main { width: 100vw; flex-shrink: 0; display: none !important; }
-  
-  #sidebar.mobile-slide-out { display: none !important; }
-  #sidebar.mobile-slide-out ~ #main { display: flex !important; flex-direction: column; }
-  
-  #info-panel.open { position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh; z-index: 1000; }
-  .message-bubble { max-width: 85%; }
+  #sidebar {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100%;
+    height: 100dvh;
+    z-index: 50;
+    transition: none;
+  }
+  #sidebar.mobile-hidden { display: none !important; }
+  #main {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100%;
+    height: 100dvh;
+    z-index: 40;
+  }
+  #info-panel.open {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100vw;
+    height: 100dvh;
+    z-index: 60;
+  }
+  .message-bubble { max-width: 88%; }
 }
 
 @media (max-width: 480px) {
-  .message-bubble { max-width: 92%; }
+  .message-bubble { max-width: 94%; }
   .emoji-picker { width: 94vw; left: 3vw; }
   .emoji-grid { grid-template-columns: repeat(6,1fr); }
 }
